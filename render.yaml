@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: vips-image-lab
+    runtime: go
+    plan: starter
+    buildCommand: go mod tidy && go build -tags netgo -ldflags "-s -w" -o app .
+    startCommand: ./app
+    healthCheckPath: /healthz
