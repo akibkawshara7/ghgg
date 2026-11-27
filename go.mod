@@ -1,3 +1,4 @@
+
 module vips-image-lab
 
 go 1.27
