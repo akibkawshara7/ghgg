@@ -1,0 +1,301 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIPS Image Lab</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 18px;
+  background: #101010;
+  color: #fff;
+  font-family: system-ui, Arial, sans-serif;
+}
+
+main {
+  max-width: 850px;
+  margin: auto;
+}
+
+h1 {
+  color: #ff4545;
+}
+
+.panel {
+  background: #1c1c1c;
+  border: 1px solid #333;
+  border-radius: 13px;
+  padding: 16px;
+  margin: 15px 0;
+}
+
+input, button {
+  width: 100%;
+  margin: 9px 0;
+}
+
+input[type=file] {
+  padding: 12px;
+  background: #292929;
+  border-radius: 8px;
+}
+
+input[type=range] {
+  accent-color: #e53935;
+}
+
+button {
+  border: none;
+  border-radius: 9px;
+  padding: 13px;
+  background: #c62828;
+  color: white;
+  font-weight: bold;
+}
+
+button:disabled {
+  opacity: .5;
+}
+
+label {
+  display: block;
+  margin-top: 16px;
+  color: #ddd;
+}
+
+.status {
+  color: #bbb;
+  overflow-wrap: anywhere;
+}
+
+.images {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.viewer {
+  overflow: auto;
+  max-height: 65vh;
+  background: #080808;
+  border-radius: 8px;
+}
+
+.viewer img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+a {
+  color: #ff7777;
+}
+
+small {
+  color: #aaa;
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>VIPS Image Lab</h1>
+<p>Lightweight image processing powered by Go + LibVIPS.</p>
+
+<div class="panel">
+
+  <input type="file" id="upload" accept="image/*">
+
+  <label>
+    Sharpen:
+    <strong id="sharpValue">0.6</strong>
+  </label>
+
+  <input
+    type="range"
+    id="sharp"
+    min="0"
+    max="2"
+    step="0.1"
+    value="0.6"
+  >
+
+  <label>
+    Image Scale:
+    <strong id="scaleValue">1.0×</strong>
+  </label>
+
+  <input
+    type="range"
+    id="scale"
+    min="0.5"
+    max="2"
+    step="0.1"
+    value="1"
+  >
+
+  <button id="process" disabled>
+    Process Image
+  </button>
+
+  <p class="status" id="status">
+    Select an image to begin.
+  </p>
+
+  <p class="status" id="timing"></p>
+
+  <a id="download" hidden download="enhanced.png">
+    Download Enhanced Image
+  </a>
+
+</div>
+
+<div class="panel">
+  <label>Preview Zoom</label>
+  <input
+    type="range"
+    id="zoom"
+    min="1"
+    max="4"
+    step="0.1"
+    value="1"
+  >
+  <small>Drag to zoom into the processed image.</small>
+</div>
+
+<div class="panel images">
+
+  <div>
+    <h3>Original</h3>
+    <div class="viewer">
+      <img id="original" alt="Original image">
+    </div>
+  </div>
+
+  <div>
+    <h3>Enhanced</h3>
+    <div class="viewer">
+      <img id="result" alt="Enhanced image">
+    </div>
+  </div>
+
+</div>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let selectedFile = null;
+let originalURL = null;
+let resultURL = null;
+
+$('sharp').oninput = () => {
+  $('sharpValue').textContent = $('sharp').value;
+};
+
+$('scale').oninput = () => {
+  $('scaleValue').textContent =
+    Number($('scale').value).toFixed(1) + '×';
+};
+
+$('zoom').oninput = () => {
+  $('result').style.width =
+    (Number($('zoom').value) * 100) + '%';
+};
+
+$('upload').onchange = event => {
+  selectedFile = event.target.files[0];
+
+  if (!selectedFile) return;
+
+  if (originalURL) URL.revokeObjectURL(originalURL);
+  if (resultURL) URL.revokeObjectURL(resultURL);
+
+  originalURL = URL.createObjectURL(selectedFile);
+
+  $('original').src = originalURL;
+  $('result').removeAttribute('src');
+
+  $('download').hidden = true;
+  $('timing').textContent = '';
+  $('status').textContent = 'Image ready.';
+
+  $('process').disabled = false;
+};
+
+$('process').onclick = async () => {
+
+  if (!selectedFile) return;
+
+  const button = $('process');
+
+  button.disabled = true;
+  $('status').textContent = 'Processing with LibVIPS...';
+
+  const form = new FormData();
+
+  form.append('image', selectedFile);
+  form.append('scale', $('scale').value);
+  form.append('sharpen', $('sharp').value);
+
+  try {
+
+    const response = await fetch('/api/enhance', {
+      method: 'POST',
+      body: form
+    });
+
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
+
+    const blob = await response.blob();
+
+    if (resultURL) URL.revokeObjectURL(resultURL);
+
+    resultURL = URL.createObjectURL(blob);
+
+    $('result').src = resultURL;
+
+    $('download').href = resultURL;
+    $('download').hidden = false;
+
+    const elapsed =
+      response.headers.get('X-Processing-Millis');
+
+    const width =
+      response.headers.get('X-Image-Width');
+
+    const height =
+      response.headers.get('X-Image-Height');
+
+    $('timing').textContent =
+      `Server processing: ${elapsed} ms | Output: ${width} × ${height}`;
+
+    $('status').textContent = 'Enhancement completed!';
+
+    $('zoom').value = 1;
+    $('result').style.width = '100%';
+
+  } catch (error) {
+
+    $('status').textContent =
+      'Error: ' + error.message;
+
+  } finally {
+    button.disabled = false;
+  }
+};
+</script>
+
+</body>
+</html>
