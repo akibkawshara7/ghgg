@@ -1,9 +1,15 @@
-
 services:
   - type: web
-    name: vips-image-lab
+    name: anikume-cdn
     runtime: go
-    plan: starter
-    buildCommand: go mod tidy && go build -tags netgo -ldflags "-s -w" -o app .
+    plan: free
+    buildCommand: python3 -m venv .venv && .venv/bin/pip install --no-cache-dir -r requirements.txt && .venv/bin/python upscale_worker.py --download-only && go build -trimpath -ldflags="-s -w" -o app .
     startCommand: ./app
     healthCheckPath: /healthz
+    envVars:
+      - key: MAX_CACHE_MB
+        value: "150"
+      - key: MAX_INPUT_PIXELS
+        value: "1500000"
+      - key: UPSCALE_TILE
+        value: "128"
